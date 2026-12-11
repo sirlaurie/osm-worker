@@ -10,7 +10,7 @@ export const REGION = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const UUID =
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export const MAX_CURRENT = 1024 * 1024;
-export const MAX_REGIONS = 256;
+export const MAX_REGIONS = 512;
 export const MAX_MANIFEST = 8 * 1024 * 1024;
 export const MAX_BLOCK = 262144;
 export const MAX_PACK = 1024 * 1024;
@@ -712,6 +712,12 @@ export class Memo<T> {
     );
 
     return entry.value;
+  }
+
+  has(key: string): boolean {
+    const hit = this.entries.get(key);
+
+    return Boolean(hit && (hit.pending || hit.expires > Date.now()));
   }
 
   delete(key: string) {

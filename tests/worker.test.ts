@@ -1445,9 +1445,9 @@ test("renewing one slot does not keep the other slot alive or let its expired re
   );
 });
 
-test("publishing 256 regions preserves current when the region limit is exceeded", async () => {
+test("publishing 512 regions preserves current when the region limit is exceeded", async () => {
   const env = environment();
-  const regions = Array.from({ length: 256 }, (_, i) => `region-${i}`);
+  const regions = Array.from({ length: 512 }, (_, i) => `region-${i}`);
   let revision: string | null = null;
 
   for (const [index, region] of regions.entries()) {
@@ -1455,7 +1455,7 @@ test("publishing 256 regions preserves current when the region limit is exceeded
     assert.equal(result.status, 200, region);
     revision = result.body.revision;
 
-    if (index === 128 || index === 219 || index === 255) {
+    if (index === 128 || index === 255 || index === 511) {
       const state = await call(env, "/admin/state", {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -1482,7 +1482,7 @@ test("publishing 256 regions preserves current when the region limit is exceeded
   });
   assert.equal((await publish(env, replacement)).status, 200);
   const current = (await env.storage.get("current")) as Current;
-  assert.equal(current.regions.length, 256);
+  assert.equal(current.regions.length, 512);
   current.regions.push({ ...current.regions[0], region: "invalid-overflow" });
   const invalid = environment();
   invalid.DATA.save("current.json", current);

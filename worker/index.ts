@@ -40,9 +40,10 @@ import { formatPoi, type MatchedPoi, matchPoi } from "./poi.ts";
 export { Coordinator } from "./coordinator.ts";
 
 const PUBLISHED_TTL_MS = 60_000;
-const MANIFEST_MEMO_BYTES = 16 * 1024 * 1024;
-const INDEX_MEMO_BYTES = 8 * 1024 * 1024;
-const BLOCK_MEMO_BYTES = 8 * 1024 * 1024;
+const REVISION_REFRESH_COOLDOWN_MS = 5_000;
+const MANIFEST_MEMO_BYTES = 8 * 1024 * 1024;
+const INDEX_MEMO_BYTES = 4 * 1024 * 1024;
+const BLOCK_MEMO_BYTES = 4 * 1024 * 1024;
 
 const memos = new WeakMap<
   Env,
@@ -51,6 +52,7 @@ const memos = new WeakMap<
     manifests: Memo<{ manifest: Manifest; bbox: Bounds; packs: Set<string> }>;
     indexes: Memo<GroupIndex>;
     blocks: Memo<Poi[]>;
+    lastForcedRefreshAt: number;
   }
 >();
 
@@ -63,6 +65,7 @@ function memo(env: Env) {
       manifests: new Memo(MANIFEST_MEMO_BYTES),
       indexes: new Memo(INDEX_MEMO_BYTES),
       blocks: new Memo(BLOCK_MEMO_BYTES),
+      lastForcedRefreshAt: 0,
     };
     memos.set(env, value);
   }
@@ -208,8 +211,15 @@ async function query(
 
   let current = await published(env, ctx);
 
-  if (revision !== null && revision !== current?.revision)
-    current = await published(env, ctx, true);
+  if (revision !== null && revision !== current?.revision) {
+    const state = memo(env);
+    const now = Date.now();
+
+    if (now - state.lastForcedRefreshAt >= REVISION_REFRESH_COOLDOWN_MS) {
+      state.lastForcedRefreshAt = now;
+      current = await published(env, ctx, true);
+    }
+  }
 
   if (revision !== null && revision !== current?.revision)
     throw new ServiceError(409, "revision_conflict");
@@ -473,9 +483,10 @@ async function loadCandidates(
   let blockBytes = 0;
 
   const spans = new Map<string, { offset: number; end: number }>();
+  const blockMemo = memo(env).blocks;
 
-  for (const { packed } of blocks.values()) {
-    if (!packed) continue;
+  for (const [hash, { packed }] of blocks) {
+    if (!packed || blockMemo.has(hash)) continue;
 
     const span = spans.get(packed.pack);
     spans.set(packed.pack, {
